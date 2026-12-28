@@ -41,7 +41,7 @@ Sending 100% of traffic to version 4
 Done: version 4 is live for everyone.
 ```
 
-The split is random per request, so the counts are close to 5% and 25%, not exact.
+The split is random per request, so the counts vary around 5% and 25%.
 The AWS stack was deleted after the demo, so the URL no longer works.
 
 ## Files
