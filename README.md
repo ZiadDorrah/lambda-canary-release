@@ -23,10 +23,10 @@ At each stage, [`scripts/canary.py`](scripts/canary.py):
 
 ## Results
 
-A real release on AWS, from version 3 to version 4. This terminal called the same public URL
-every half second while the workflow ran:
+A real release on AWS, from version 3 to version 4. While the workflow ran, a loop called
+the same public URL about every half second. The image is drawn from 300 of those responses:
 
-![Responses change from v3, to a mix of v3 and v4, to only v4](docs/canary-live.png)
+![Responses change from v3, to a mix of v3 and v4, to only v4](docs/canary-rollout.png)
 
 The workflow log of the same release:
 
