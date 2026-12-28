@@ -21,6 +21,29 @@ At each stage, [`scripts/canary.py`](scripts/canary.py):
 3. Sends at least 100 requests and checks every answer from the new version.
 4. Moves to the next stage, or rolls back on the first error.
 
+## Results
+
+A real release on AWS, from version 3 to version 4. This terminal called the same public URL
+every half second while the workflow ran:
+
+![Responses change from v3, to a mix of v3 and v4, to only v4](docs/canary-live.png)
+
+The workflow log of the same release:
+
+```text
+Stable version: 3, canary version: 4
+Sending 5% of traffic to version 4
+  healthy: canary answered 5 of 100 requests
+Sending 25% of traffic to version 4
+  healthy: canary answered 15 of 100 requests
+Sending 100% of traffic to version 4
+  healthy: canary answered 100 of 100 requests
+Done: version 4 is live for everyone.
+```
+
+The split is random per request, so the counts are close to 5% and 25%, not exact.
+The AWS stack was deleted after the demo, so the URL no longer works.
+
 ## Files
 
 | File | Purpose |
