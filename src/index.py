@@ -4,7 +4,7 @@ import json
 
 def handler(event, context):
     body = {
-        "message": "Hello from the canary demo",
+        "message": "Hello from the new version",
         "version": f"v{context.function_version}",
     }
     return {
