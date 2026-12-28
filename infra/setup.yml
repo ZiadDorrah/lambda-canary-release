@@ -1,0 +1,133 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: One-time setup for the Lambda canary demo (function, live alias, public URL, GitHub OIDC role).
+
+Parameters:
+  FunctionName:
+    Type: String
+    Default: lambda-canary-release
+  GitHubSubject:
+    Type: String
+    Description: Exact OIDC subject allowed to deploy, for example repo:owner@1/name@2:ref:refs/heads/master
+  CreateOidcProvider:
+    Type: String
+    Description: Use false if the account already has the GitHub OIDC provider.
+    AllowedValues: ["true", "false"]
+    Default: "true"
+
+Conditions:
+  NeedsOidcProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: NeedsOidcProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref FunctionName
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: index.handler
+      Role: !GetAtt ExecutionRole.Arn
+      Timeout: 5
+      # First version only. GitHub Actions deploys src/index.py after this.
+      Code:
+        ZipFile: |
+          import json
+
+
+          def handler(event, context):
+              body = {"message": "First version", "version": f"v{context.function_version}"}
+              return {
+                  "statusCode": 200,
+                  "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+                  "body": json.dumps(body),
+              }
+
+  FirstVersion:
+    Type: AWS::Lambda::Version
+    Properties:
+      FunctionName: !Ref Function
+
+  LiveAlias:
+    Type: AWS::Lambda::Alias
+    Properties:
+      Name: live
+      FunctionName: !Ref Function
+      FunctionVersion: !GetAtt FirstVersion.Version
+
+  LiveUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref LiveAlias
+      AuthType: NONE
+
+  AllowPublicUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref LiveAlias
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  AllowInvokeThroughUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref LiveAlias
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: deploy-canary
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:UpdateFunctionCode
+                  - lambda:PublishVersion
+                  - lambda:GetAlias
+                  - lambda:UpdateAlias
+                  - lambda:InvokeFunction
+                Resource:
+                  - !GetAtt Function.Arn
+                  - !Sub ${Function.Arn}:*
+
+Outputs:
+  DeployRoleArn:
+    Value: !GetAtt DeployRole.Arn
+  LiveUrl:
+    Value: !GetAtt LiveUrl.FunctionUrl
